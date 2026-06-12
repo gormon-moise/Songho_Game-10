@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <!-- §01 DOCTYPE & META -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Songo Multijoueur En Ligne</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Nunito:wght@400;600&family=Oswald:wght@500&display=swap" rel="stylesheet">
+    
+    <style>
+        /* §02 VARIABLES CSS */
+        :root {
+            --color-bg-dark: #0D1B2A;
+            --color-panel: #1B4F72;
+            --color-accent: #C68B2F;
+            --color-text-light: #F5E6C8;
+            --color-online: #1A7A4A;
+            --color-offline: #8B1A1A;
+            --color-bg-board: #4A2511;
+            --color-cell-bg: #F5E6C8;
+            --font-title: 'Cinzel', serif;
+            --font-body: 'Nunito', sans-serif;
+            --font-score: 'Oswald', sans-serif;
+            --anim-speed: 350ms;
+        }
+
+        body.colorblind {
+            --color-online: #00B4D8;
+            --color-offline: #FFB703;
+        }
+
+        /* §03 RESET & BASE */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { 
+            font-family: var(--font-body); 
+            background: var(--color-bg-dark); 
+            color: var(--color-text-light); 
+            height: 100vh; 
+            display: flex; 
+            flex-direction: column; 
+            overflow: hidden; 
+        }
+        h1, h2, h3 { font-family: var(--font-title); }
+        button { 
+            cursor: pointer; border: none; background: var(--color-accent); 
+            color: #000; padding: 10px 20px; font-weight: bold; border-radius: 5px; 
+            font-family: var(--font-body); transition: transform 0.2s, background 0.2s; 
+        }
+        button:hover:not(:disabled) { transform: scale(1.05); background: #e0a850; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        input { padding: 10px; border-radius: 5px; border: 1px solid var(--color-accent); font-family: var(--font-body); }
+        .hidden { display: none !important; }
+
+        /* §04 LAYOUT */
+        #app { display: flex; flex: 1; overflow: hidden; width: 100%; max-width: 1400px; margin: 0 auto; }
+        .sidebar { width: 300px; background: var(--color-panel); display: flex; flex-direction: column; padding: 15px; gap: 15px; border-right: 2px solid #000; }
+        .sidebar.right { border-right: none; border-left: 2px solid #000; }
+        .main-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+        
+        /* §05 PLATEAU */
+        .board-container { background: var(--color-bg-board); border-radius: 40px; padding: 30px; border: 15px solid #2D1405; box-shadow: 0 10px 30px rgba(0,0,0,0.8); }
+        .row { display: flex; gap: 15px; margin-bottom: 20px; }
+        .row.nord { justify-content: flex-end; }
+        .row.sud { flex-direction: row-reverse; }
+        
+        .cell { 
+            width: 80px; height: 80px; 
+            background: radial-gradient(circle, var(--color-cell-bg), #d4b581); 
+            border-radius: 50%; display: flex; justify-content: center; align-items: center; 
+            position: relative; border: 3px solid #2D1405; box-shadow: inset 0 5px 15px rgba(0,0,0,0.8); 
+            transition: transform 0.2s, box-shadow 0.2s; 
+        }
+        .cell.playable { cursor: pointer; box-shadow: 0 0 15px var(--color-accent), inset 0 5px 15px rgba(0,0,0,0.8); }
+        .cell.playable:hover { transform: scale(1.05); }
+        .cell.not-allowed { cursor: not-allowed; opacity: 0.8; filter: grayscale(50%); }
+        
+        .seed-count { 
+            position: absolute; top: -10px; right: -10px; background: var(--color-accent); 
+            color: #000; font-family: var(--font-score); width: 25px; height: 25px; 
+            display: flex; justify-content: center; align-items: center; border-radius: 50%; font-weight: bold; 
+        }
+        
+        /* §06 LOBBY */
+        #lobby { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: var(--color-bg-dark); z-index: 100; display: flex; 
+            flex-direction: column; align-items: center; justify-content: center; gap: 20px; 
+        }
+        .lobby-card { background: var(--color-panel); padding: 30px; border-radius: 10px; text-align: center; max-width: 400px; width: 90%; }
+        .room-list { max-height: 200px; overflow-y: auto; text-align: left; margin-top: 15px; }
+        .room-item { padding: 10px; background: rgba(0,0,0,0.2); margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; border-radius: 5px; }
+
+        /* §07 SCORES & BARRES */
+        .score-panel { text-align: center; background: rgba(0,0,0,0.3); padding: 15px; border-radius: 10px; }
+        .score-val { font-family: var(--font-score); font-size: 3rem; color: var(--color-accent); margin: 10px 0; }
+        .player-name { font-size: 1.2rem; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .status-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--color-offline); }
+        .status-dot.online { background: var(--color-online); }
+        .progress-bar { width: 100%; height: 10px; background: #000; border-radius: 5px; margin-top: 10px; overflow: hidden; }
+        .progress-fill { height: 100%; background: var(--color-accent); width: 0%; transition: width 0.5s; }
+
+        /* §08 CHAT */
+        .chat-container { display: flex; flex-direction: column; flex: 1; background: rgba(0,0,0,0.3); border-radius: 10px; overflow: hidden; }
+        .chat-messages { flex: 1; padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+        .msg { font-size: 0.9rem; padding: 5px 10px; border-radius: 5px; background: rgba(255,255,255,0.1); word-break: break-word; }
+        .msg span { font-weight: bold; color: var(--color-accent); }
+        .chat-input { display: flex; padding: 10px; gap: 5px; background: rgba(0,0,0,0.5); }
+        .chat-input input { flex: 1; padding: 8px; }
+        .emojis { display: flex; gap: 5px; padding: 5px; justify-content: center; background: rgba(0,0,0,0.2); }
+        .emojis button { padding: 5px; background: none; font-size: 1.2rem; border-radius: 50%; }
+
+        /* §09 HISTORIQUE */
+        .history-container { flex: 1; overflow-y: auto; background: rgba(0,0,0,0.3); border-radius: 10px; padding: 10px; }
+        .history-item { font-family: monospace; font-size: 0.85rem; padding: 5px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+
+        /* §10 MODALS */
+        .modal { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.8); display: flex; justify-content: center; align-items: center; z-index: 200; }
+        .modal-content { background: var(--color-panel); padding: 30px; border-radius: 10px; text-align: center; max-width: 500px; border: 2px solid var(--color-accent); }
+
+        /* §11 ANIMATIONS CSS */
+        @keyframes glow { 0%, 100% { box-shadow: 0 0 5px var(--color-accent); } 50% { box-shadow: 0 0 20px var(--color-accent); } }
+        .glowing { animation: glow 1s infinite; }
+        
+        #turn-overlay { position: absolute; top: 20px; padding: 10px 30px; background: var(--color-accent); color: #000; font-weight: bold; border-radius: 20px; font-size: 1.2rem; box-shadow: 0 5px 15px rgba(0,0,0,0.5); z-index: 10; transition: background 0.3s, color 0.3s; }
+
+        /* §12 RESPONSIVE */
+        @media (max-width: 900px) {
+            #app { flex-direction: column; overflow-y: auto; }
+            .sidebar { width: 100%; max-height: 300px; border: none; border-bottom: 2px solid #000; }
+            .sidebar.right { border-bottom: none; border-top: 2px solid #000; }
+            .board-container { padding: 10px; transform: scale(0.85); margin: 20px 0; }
+        }
+        
+        #toast-container { position: fixed; top: 20px; right: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
+        .toast { background: var(--color-bg-board); padding: 15px; border-radius: 5px; border-left: 5px solid var(--color-accent); color: #fff; animation: slideIn 0.3s ease; }
+        @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+    </style>
+</head>
+<body>
+
+    <!-- LOBBY -->
+    <div id="lobby">
+        <h1 style="font-size: 4rem; color: var(--color-accent); text-shadow: 0 5px 15px rgba(0,0,0,0.8);">SONGO</h1>
+        <div class="lobby-card">
+            <input type="text" id="player-name" placeholder="Entrez votre pseudo" style="width: 100%; margin-bottom: 15px;">
+            <div style="display: flex; gap: 10px; justify-content: center;">
+                <button onclick="createRoom()">Créer une partie</button>
+            </div>
+            <hr style="margin: 20px 0; border-color: rgba(255,255,255,0.1);">
+            <h3>Rejoindre une salle</h3>
+            <div style="display: flex; gap: 10px; margin-top: 10px;">
+                <input type="text" id="room-code" placeholder="Code de la salle" style="flex: 1;">
+                <button onclick="joinRoom(document.getElementById('room-code').value)">Rejoindre</button>
+            </div>
+            <div class="room-list" id="room-list"></div>
+        </div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div id="app" class="hidden">
+        <!-- Sidebar SUD -->
+        <div class="sidebar">
+            <div class="score-panel" id="panel-sud">
+                <div class="player-name"><span class="status-dot online" id="status-sud"></span> <span id="name-sud">SUD</span></div>
+                <div class="score-val" id="score-sud">0</div>
+                <div class="progress-bar"><div class="progress-fill" id="prog-sud"></div></div>
+            </div>
+            <div class="history-container" id="history">
+                <h3 style="margin-bottom:10px; text-align:center;">Historique</h3>
+            </div>
+            <button onclick="exportJSON()">Exporter la partie JSON</button>
+        </div>
+
+        <!-- Centre -->
+        <div class="main-content">
+            <div id="turn-overlay">En attente...</div>
+            
+            <div id="waiting-screen" class="modal hidden">
+                <div class="modal-content">
+                    <h2>En attente d'un adversaire...</h2>
+                    <p>Partagez ce code ou lien à votre ami :</p>
+                    <h1 style="margin:20px; color:var(--color-accent); cursor:pointer;" id="share-code" onclick="copyLink()"></h1>
+                    <p style="font-size:0.8rem;">(Cliquez sur le code pour copier le lien)</p>
+                </div>
+            </div>
+
+            <div class="board-container">
+                <div class="row nord" id="row-nord"></div>
+                <div class="row sud" id="row-sud"></div>
+            </div>
+            
+            <div style="margin-top: 20px;">
+                <button onclick="document.body.classList.toggle('colorblind')" style="background: transparent; color: var(--color-accent); border: 1px solid var(--color-accent);">Basculer Mode Daltonien</button>
+            </div>
+        </div>
+
+        <!-- Sidebar NORD -->
+        <div class="sidebar right">
+            <div class="score-panel" id="panel-nord">
+                <div class="player-name"><span class="status-dot" id="status-nord"></span> <span id="name-nord">NORD</span></div>
+                <div class="score-val" id="score-nord">0</div>
+                <div class="progress-bar"><div class="progress-fill" id="prog-nord"></div></div>
+            </div>
+            <div class="chat-container">
+                <h3 style="padding:10px; background:rgba(0,0,0,0.2); text-align:center;">Chat En Direct</h3>
+                <div class="chat-messages" id="chat-msgs"></div>
+                <div class="emojis">
+                    <button onclick="sendChat('👍')">👍</button>
+                    <button onclick="sendChat('😂')">😂</button>
+                    <button onclick="sendChat('😡')">😡</button>
+                    <button onclick="sendChat('👏')">👏</button>
+                    <button onclick="sendChat('🤔')">🤔</button>
+                </div>
+                <div class="chat-input">
+                    <input type="text" id="chat-in" placeholder="Votre message..." onkeypress="if(event.key==='Enter') sendChat()">
+                    <button onclick="sendChat()">></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals Fin -->
+    <div id="game-over" class="modal hidden">
+        <div class="modal-content">
+            <h1 id="go-title" style="font-size: 3rem; color: var(--color-accent);">Fin de partie</h1>
+            <p id="go-reason" style="margin: 20px 0; font-size: 1.2rem;"></p>
+            <button onclick="location.reload()" style="font-size: 1.2rem; padding: 15px 30px;">Retour à l'accueil</button>
+        </div>
+    </div>
+    
+    <div id="toast-container" aria-live="polite"></div>
+
+    <!-- §13 CONSTANTES CLIENT -->
+    <script>
+        const API_URL = window.location.origin.includes("127.0.0.1") || window.location.origin.includes("localhost") 
+                      ? "http://localhost:3000" 
+                      : window.location.origin; // Adaptez selon votre setup
+
+        /* §14 ÉTAT CLIENT */
+        const clientState = {
+            roomId: null,
+            playerId: null,
+            role: null,
+            lastStateHash: null,
+            isAnimating: false,
+            boardData: Array(14).fill(5),
+            historyLength: 0,
+            chatLength: 0,
+            fullStateCache: null
+        };
+
+        const NUM_CELLS = 14;
+        const SUD_CELLS = [0, 1, 2, 3, 4, 5, 6];
+        const NORD_CELLS = [7, 8, 9, 10, 11, 12, 13];
+
+        /* §22 NOTIFICATIONS & AUDIO */
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+            
+            if(type === 'sow') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(400, now); osc.frequency.exponentialRampToValueAtTime(800, now+0.1);
+                gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.01, now+0.1);
+                osc.start(now); osc.stop(now+0.1);
+            } else if(type === 'capture') {
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(200, now); osc.frequency.linearRampToValueAtTime(100, now+0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.01, now+0.2);
+                osc.start(now); osc.stop(now+0.2);
+            }
+        }
+
+        function showToast(msg) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerText = msg;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        /* §15 FONCTIONS AJAX */
+        async function fetchAPI(endpoint, method = 'GET', body = null) {
+            const options = { method, headers: { 'Content-Type': 'application/json' } };
+            if(body) options.body = JSON.stringify(body);
+            try {
+                const res = await fetch(`${API_URL}${endpoint}`, options);
+                return await res.json();
+            } catch(e) {
+                console.error(e);
+                return { error: true, message: 'Erreur réseau' };
+            }
+        }
+
+        /* §21 LOBBY CLIENT */
+        async function loadLobby() {
+            const data = await fetchAPI('/rooms');
+            const list = document.getElementById('room-list');
+            list.innerHTML = '';
+            if(data.rooms && data.rooms.length > 0) {
+                data.rooms.forEach(r => {
+                    if(r.phase === 'WAITING') {
+                        list.innerHTML += `<div class="room-item">
+                            <span>Salle de <strong>${r.sudName}</strong></span>
+                            <button onclick="joinRoom('${r.id}')">Rejoindre</button>
+                        </div>`;
+                    }
+                });
+            } else {
+                list.innerHTML = '<p style="text-align:center;">Aucune partie publique en attente.</p>';
+            }
+        }
+
+        async function createRoom() {
+            const name = document.getElementById('player-name').value || 'SUD';
+            const res = await fetchAPI('/rooms', 'POST', { playerName: name });
+            if(res.roomId) {
+                clientState.roomId = res.roomId;
+                clientState.playerId = res.playerId;
+                clientState.role = res.role;
+                history.pushState(null, '', `?room=${res.roomId}`);
+                showGame();
+                connectSSE();
+            }
+        }
+
+        async function joinRoom(roomId) {
+            if(!roomId) return;
+            const name = document.getElementById('player-name').value || 'NORD';
+            const res = await fetchAPI(`/rooms/${roomId}/join`, 'POST', { playerName: name });
+            if(res.error) {
+                alert('Erreur: ' + res.message);
+                return;
+            }
+            clientState.roomId = res.roomId;
+            clientState.playerId = res.playerId;
+            clientState.role = res.role;
+            history.pushState(null, '', `?room=${res.roomId}`);
+            showGame();
+            connectSSE();
+        }
+
+        function showGame() {
+            document.getElementById('lobby').classList.add('hidden');
+            document.getElementById('app').classList.remove('hidden');
+            document.getElementById('share-code').innerText = clientState.roomId;
+            if(clientState.role === 'SUD') {
+                document.getElementById('name-sud').innerHTML = 'SUD <strong>(Vous)</strong>';
+            } else if(clientState.role === 'NORD') {
+                document.getElementById('name-nord').innerHTML = 'NORD <strong>(Vous)</strong>';
+                document.getElementById('name-sud').innerText = 'SUD';
+            }
+        }
+
+        function copyLink() {
+            const link = `${window.location.origin}${window.location.pathname}?room=${clientState.roomId}`;
+            navigator.clipboard.writeText(link);
+            showToast('Lien copié dans le presse-papier !');
+        }
+
+        /* §16 SSE CLIENT */
+        let evtSource = null;
+        function connectSSE() {
+            if(evtSource) evtSource.close();
+            evtSource = new EventSource(`${API_URL}/rooms/${clientState.roomId}/events`);
+            evtSource.onmessage = (e) => {
+                const state = JSON.parse(e.data);
+                handleNewState(state);
+            };
+            evtSource.onerror = () => {
+                document.getElementById('turn-overlay').innerText = 'Déconnecté...';
+                document.getElementById('turn-overlay').style.backgroundColor = 'var(--color-offline)';
+            };
+        }
+
+        /* §17 RENDU PLATEAU */
+        function initBoardDOM() {
+            const rowNord = document.getElementById('row-nord');
+            const rowSud = document.getElementById('row-sud');
+            rowNord.innerHTML = ''; rowSud.innerHTML = '';
+            
+            for(let i=13; i>=7; i--) {
+                rowNord.innerHTML += `<div class="cell" id="cell-${i}" onclick="handleCellClick(${i})" aria-label="Case ${i}"><div class="seed-count" id="count-${i}">5</div></div>`;
+            }
+            for(let i=0; i<=6; i++) {
+                rowSud.innerHTML += `<div class="cell" id="cell-${i}" onclick="handleCellClick(${i})" aria-label="Case ${i}"><div class="seed-count" id="count-${i}">5</div></div>`;
+            }
+        }
+
+        function renderBoardImmediate(board) {
+            for(let i=0; i<NUM_CELLS; i++) {
+                document.getElementById(`count-${i}`).innerText = board[i];
+            }
+        }
+
+        /* §18 RENDU SCORES */
+        function renderScores(state) {
+            document.getElementById('score-sud').innerText = state.scores.SUD;
+            document.getElementById('score-nord').innerText = state.scores.NORD;
+            document.getElementById('prog-sud').style.width = Math.min(100, (state.scores.SUD/40)*100) + '%';
+            document.getElementById('prog-nord').style.width = Math.min(100, (state.scores.NORD/40)*100) + '%';
+            
+            if(state.players.SUD.name && clientState.role !== 'SUD') document.getElementById('name-sud').innerText = state.players.SUD.name;
+            if(state.players.NORD.name && clientState.role !== 'NORD') document.getElementById('name-nord').innerText = state.players.NORD.name;
+            
+            document.getElementById('status-nord').className = state.players.NORD.name ? 'status-dot online' : 'status-dot';
+            document.getElementById('status-sud').className = state.players.SUD.name ? 'status-dot online' : 'status-dot';
+
+            const overlay = document.getElementById('turn-overlay');
+            if(state.phase === 'WAITING') {
+                overlay.innerText = "En attente du joueur adverse...";
+                document.getElementById('waiting-screen').classList.remove('hidden');
+            } else if (state.phase === 'PLAYING') {
+                document.getElementById('waiting-screen').classList.add('hidden');
+                if(state.currentPlayer === clientState.role) {
+                    overlay.innerText = "C'est à votre tour !";
+                    overlay.style.backgroundColor = "var(--color-online)";
+                    overlay.style.color = "white";
+                } else {
+                    overlay.innerText = "Tour de l'adversaire...";
+                    overlay.style.backgroundColor = "var(--color-accent)";
+                    overlay.style.color = "black";
+                }
+            } else if (state.phase === 'GAME_OVER') {
+                overlay.innerText = "PARTIE TERMINÉE";
+            }
+        }
+
+        function renderChatAndHistory(state) {
+            if(state.chat.length > clientState.chatLength) {
+                const msgs = state.chat.slice(clientState.chatLength);
+                const container = document.getElementById('chat-msgs');
+                msgs.forEach(m => {
+                    container.innerHTML += `<div class="msg"><span>${m.player}:</span> ${m.message}</div>`;
+                });
+                container.scrollTop = container.scrollHeight;
+                clientState.chatLength = state.chat.length;
+            }
+            if(state.moveCount > clientState.historyLength && state.lastMove) {
+                const hist = document.getElementById('history');
+                const m = state.lastMove;
+                hist.innerHTML += `<div class="history-item">Tour ${state.moveCount} : ${m.player} joue case ${m.caseIndex} (+${m.captured} prises)</div>`;
+                hist.scrollTop = hist.scrollHeight;
+                clientState.historyLength = state.moveCount;
+            }
+        }
+
+        /* §19 ANIMATIONS JS */
+        async function handleNewState(state) {
+            clientState.fullStateCache = state;
+            const newHash = JSON.stringify(state.board) + state.currentPlayer + state.phase;
+            if(newHash === clientState.lastStateHash) return;
+
+            renderScores(state);
+            renderChatAndHistory(state);
+
+            if(state.phase === 'GAME_OVER') {
+                document.getElementById('game-over').classList.remove('hidden');
+                document.getElementById('go-reason').innerText = state.resultat.reason;
+                document.getElementById('go-title').innerText = state.resultat.winner === clientState.role ? "VICTOIRE !" : "FIN DE PARTIE";
+                if(state.resultat.winner === clientState.role) playSound('capture'); // Un son sympa
+            }
+
+            updateCellInteractivity(state);
+
+            if(!clientState.lastStateHash || clientState.isAnimating) {
+                renderBoardImmediate(state.board);
+                clientState.boardData = [...state.board];
+                clientState.lastStateHash = newHash;
+                return;
+            }
+
+            // On met à jour directement le plateau (on pourrait implémenter animateSowing plus tard si nécessaire)
+            renderBoardImmediate(state.board);
+            clientState.boardData = [...state.board];
+            clientState.lastStateHash = newHash;
+        }
+
+        function updateCellInteractivity(state) {
+            const isMyTurn = (state.phase === 'PLAYING' && state.currentPlayer === clientState.role);
+            const myCells = clientState.role === 'SUD' ? SUD_CELLS : NORD_CELLS;
+            
+            for(let i=0; i<NUM_CELLS; i++) {
+                const cell = document.getElementById(`cell-${i}`);
+                cell.className = 'cell';
+                if(isMyTurn && myCells.includes(i) && state.board[i] > 0) {
+                    cell.classList.add('playable', 'glowing');
+                } else if(isMyTurn) {
+                    cell.classList.add('not-allowed');
+                }
+            }
+        }
+
+        /* §20 GESTION CLICS */
+        async function handleCellClick(caseIndex) {
+            if(clientState.isAnimating) return;
+            const isMyCells = (clientState.role === 'SUD' && caseIndex >= 0 && caseIndex <= 6) ||
+                              (clientState.role === 'NORD' && caseIndex >= 7 && caseIndex <= 13);
+            if(!isMyCells) return;
+
+            playSound('sow');
+            clientState.isAnimating = true;
+            document.getElementById('turn-overlay').innerText = "Envoi...";
+            
+            const res = await fetchAPI(`/rooms/${clientState.roomId}/move`, 'POST', {
+                playerId: clientState.playerId,
+                caseIndex: caseIndex
+            });
+            
+            clientState.isAnimating = false;
+            
+            if(res.error) {
+                showToast(res.message);
+                if(clientState.fullStateCache) handleNewState(clientState.fullStateCache); // Reset state visually
+            }
+        }
+
+        async function sendChat(msg) {
+            const input = document.getElementById('chat-in');
+            const message = msg || input.value.trim();
+            if(!message) return;
+            
+            await fetchAPI(`/rooms/${clientState.roomId}/chat`, 'POST', {
+                playerId: clientState.playerId,
+                message: message
+            });
+            if(!msg) input.value = '';
+        }
+
+        function exportJSON() {
+            if(!clientState.fullStateCache) return;
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(clientState.fullStateCache, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href",     dataStr);
+            downloadAnchorNode.setAttribute("download", `songo_replay_${clientState.roomId}.json`);
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        /* §24 INIT */
+        window.addEventListener('DOMContentLoaded', () => {
+            initBoardDOM();
+            const urlParams = new URLSearchParams(window.location.search);
+            const roomParam = urlParams.get('room');
+            if(roomParam) {
+                document.getElementById('room-code').value = roomParam;
+            } else {
+                loadLobby();
+            }
+        });
+
+    </script>
+</body>
+</html>

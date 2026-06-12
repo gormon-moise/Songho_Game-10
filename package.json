@@ -1,0 +1,14 @@
+{
+  "name": "songo-multiplayer",
+  "version": "1.0.0",
+  "description": "Jeu de Songo multijoueur en ligne",
+  "main": "songo_server.js",
+  "scripts": {
+    "start": "node songo_server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "uuid": "^9.0.1"
+  }
+}
